@@ -31,18 +31,22 @@ curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-m
 ```
 
 Installs Docker if missing, fetches the source, builds the dashboard inside the image, writes
-`.env`, starts the panel, waits for `/health` and prints a one-time owner setup key.
-Flags: `--port`, `--domain`, `--dir`, `--ref`, `--uninstall` (see `bash install.sh --help`).
+`.env`, starts the panel, waits for `/health`, creates the owner account and verifies the login —
+a fresh server ends up with a ready-to-use panel, no manual step.
+Flags: `--port`, `--domain`, `--user`, `--password`, `--reset-password`, `--dir`, `--ref`,
+`--uninstall` (see `bash install.sh --help`).
 
 ## Quick start (Docker, manual)
 
 ```bash
 cp .env.example .env          # set port / domain / extra options
 docker compose up -d --build  # builds image + dashboard
-docker compose exec nexguard nexguard-cli generate-temp-key
+docker compose exec nexguard nexguard-cli create-owner --username admin --password 'Str0ngPass!'
 ```
 
-Open `http://<host>:8000/dashboard/` and use the temporary key to create the owner.
+Open `http://<host>:8000/dashboard/` and sign in with those credentials. The one-time setup key
+flow (`nexguard-cli generate-temp-key` + **Owner access**) still works if you prefer it, and
+`create-owner ... --reset-password` recovers a lost owner password.
 (Dashboard assets are compiled by the `dashboard` stage of the Dockerfile, so no Node/Bun is
 needed on the host.)
 

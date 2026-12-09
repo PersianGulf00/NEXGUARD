@@ -12,7 +12,9 @@ curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-m
 ```
 
 The installer installs Docker when needed, fetches the source, compiles the dashboard inside the
-image, generates `.env`, starts the panel, waits for `/health` and prints a one-time owner setup key.
+image, generates `.env`, starts the panel, waits for `/health`, **creates the owner account and
+verifies the login**. Nothing is left for you to do — the panel URL and the credentials are printed
+at the end and saved to `/root/nexguard-credentials.txt`.
 
 Common flags (pass after `bash -s --` when piping):
 
@@ -20,6 +22,10 @@ Common flags (pass after `bash -s --` when piping):
 # custom port + domain (enables HTTPS-aware cookies/passkeys)
 curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
   | sudo bash -s -- --port 8080 --domain panel.example.com
+
+# choose the owner credentials yourself
+curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
+  | sudo bash -s -- --user admin --password 'My-Str0ng-Pass'
 
 # custom install directory
 curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
@@ -44,9 +50,16 @@ sudo bash NEXGUARD/panel-main/install.sh --port 8000
 | Dashboard | `http://<server>:8000/dashboard/` |
 | API docs | `http://<server>:8000/docs` |
 | Data | `/var/lib/nexguard` |
-| Setup key | printed by the installer, or `docker compose exec nexguard nexguard-cli generate-temp-key` |
+| Owner login | printed by the installer and saved to `/root/nexguard-credentials.txt` |
+| Setup key (fallback) | `docker compose exec nexguard nexguard-cli generate-temp-key` |
 
-Open the dashboard → **Owner access** → paste the key to create the owner account.
+Open the dashboard and sign in with the printed owner credentials, then change the password in
+**Settings → Account**. If you ever forget it, reset it from the host:
+
+```bash
+cd /opt/nexguard && docker compose exec nexguard nexguard-cli create-owner \
+  --username admin --password 'New-Str0ng-Pass' --reset-password
+```
 
 ## Manual run (development)
 
