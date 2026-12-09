@@ -1,0 +1,9 @@
+services:
+  nexguard:
+    build: .
+    image: nexguard/panel:latest
+    restart: always
+    env_file: .env
+    network_mode: host
+    volumes:
+      - /var/lib/nexguard:/var/lib/nexguard

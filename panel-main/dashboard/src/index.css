@@ -1,0 +1,614 @@
+@config '../tailwind.config.js';
+@plugin 'tailwindcss-animate';
+@import 'tailwindcss';
+
+@layer base {
+  :root {
+    /* NEXGUARD light — cool graphite base, signal-teal accent */
+    --background: 210 26% 97%;
+    --foreground: 215 34% 12%;
+    --muted: 211 22% 92%;
+    --muted-foreground: 215 14% 43%;
+    --card: 0 0% 100%;
+    --card-foreground: var(--foreground);
+    --popover: 0 0% 100%;
+    --popover-foreground: var(--foreground);
+    --border: 212 18% 86%;
+    --input: 212 22% 94%;
+    --input-placeholder: 214 12% 55%;
+    --primary: 168 76% 30%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 211 22% 92%;
+    --secondary-foreground: 215 30% 18%;
+    --accent: 210 24% 93%;
+    --accent-foreground: 215 30% 16%;
+    --destructive: 356 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --ring: 168 76% 36%;
+    --radius: 0.75rem;
+    --hover-primary: 168 78% 24%;
+    --hover-secondary: 211 20% 87%;
+    --hover-destructive: 356 76% 54%;
+    --success: 158 74% 32%;
+    --hover-success: 158 74% 26%;
+    --border-destructive-50: 356 72% 48%;
+    --bg-destructive-10: 356 72% 48%;
+    --hover-destructive-20: 356 72% 48%;
+    --bg-muted-50: 210 24% 94%;
+    --bg-accent-50: 210 24% 94%;
+    --bg-muted-40: 210 24% 94%;
+    --border-muted-40: 210 24% 94%;
+    --sidebar-background: 212 30% 94%;
+    --sidebar-foreground: 215 26% 22%;
+    --sidebar-primary: 168 76% 30%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 211 24% 89%;
+    --sidebar-accent-foreground: 215 34% 12%;
+    --sidebar-border: 212 18% 84%;
+    --sidebar-ring: 168 76% 36%;
+    --sidebar-foreground-70: 215 20% 32%;
+    --snow-color: 174 70% 62%;
+    --neon-green: 158 90% 48%;
+    --background-custom: 210 26% 97%;
+    --chart-1: 168 76% 36%;
+    --chart-2: 190 82% 44%;
+    --chart-3: 252 74% 62%;
+    --chart-4: 36 92% 54%;
+    --chart-5: 330 70% 58%;
+    --card-shadow: none;
+    /* NEXGUARD brand tokens */
+    --brand-from: 168 84% 44%;
+    --brand-to: 199 92% 56%;
+    --brand-ink: 215 34% 12%;
+    --brand-surface: 213 30% 10%;
+    /* Scrollbar variables */
+    --scrollbar-track: 210 26% 97%;
+    --scrollbar-thumb: 212 16% 78%;
+    --scrollbar-thumb-hover: 212 16% 66%;
+    --scrollbar-thumb-active: 212 16% 52%;
+  }
+
+  .dark {
+    /* NEXGUARD dark — deep navy graphite, mint signal accent */
+    --background: 217 32% 8%;
+    --foreground: 210 26% 96%;
+    --muted: 217 22% 14%;
+    --muted-foreground: 214 16% 62%;
+    --card: 217 28% 10.5%;
+    --card-foreground: var(--foreground);
+    --popover: 217 30% 9.5%;
+    --popover-foreground: var(--foreground);
+    --border: 216 20% 19%;
+    --input: 217 24% 14.5%;
+    --input-placeholder: 214 14% 46%;
+    --primary: 168 84% 45%;
+    --primary-foreground: 216 40% 6%;
+    --secondary: 217 22% 16%;
+    --secondary-foreground: 210 24% 94%;
+    --accent: 217 23% 17%;
+    --accent-foreground: 210 26% 96%;
+    --destructive: 356 74% 56%;
+    --destructive-foreground: 210 40% 98%;
+    --ring: 168 70% 45%;
+    --radius: 0.75rem;
+    --hover-primary: 168 84% 53%;
+    --hover-secondary: 217 22% 20%;
+    --hover-destructive: 356 80% 62%;
+    --success: 158 70% 42%;
+    --hover-success: 158 70% 48%;
+    --border-destructive-50: 356 74% 56%;
+    --bg-destructive-10: 356 74% 56%;
+    --hover-destructive-20: 356 74% 56%;
+    --bg-muted-50: 217 22% 14%;
+    --bg-accent-50: 217 23% 15%;
+    --bg-muted-40: 217 22% 14%;
+    --border-muted-40: 217 20% 19%;
+    --sidebar-background: 218 34% 7%;
+    --sidebar-foreground: 213 20% 84%;
+    --sidebar-primary: 168 84% 45%;
+    --sidebar-primary-foreground: 216 40% 6%;
+    --sidebar-accent: 217 24% 14%;
+    --sidebar-accent-foreground: 210 26% 97%;
+    --sidebar-border: 216 20% 16%;
+    --sidebar-ring: 168 70% 45%;
+    --sidebar-foreground-70: 213 18% 74%;
+    --snow-color: 174 80% 76%;
+    --neon-green: 158 92% 55%;
+    --background-custom: 218 34% 6%;
+    --chart-1: 168 84% 48%;
+    --chart-2: 190 92% 58%;
+    --chart-3: 252 88% 70%;
+    --chart-4: 36 96% 62%;
+    --chart-5: 330 82% 66%;
+    --card-shadow: none;
+    /* NEXGUARD brand tokens */
+    --brand-from: 168 84% 45%;
+    --brand-to: 199 92% 58%;
+    --brand-ink: 210 26% 96%;
+    --brand-surface: 218 34% 7%;
+    /* Dark mode scrollbar variables */
+    --scrollbar-track: 217 32% 8%;
+    --scrollbar-thumb: 216 18% 26%;
+    --scrollbar-thumb-hover: 216 18% 36%;
+    --scrollbar-thumb-active: 216 18% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html[data-density='compact'] {
+    font-size: 15px;
+  }
+
+  html[data-density='comfortable'] {
+    font-size: 16px;
+  }
+
+  html[data-density='spacious'] {
+    font-size: 17.5px;
+  }
+
+  html[data-surface='flat'] {
+    --card-shadow: none;
+  }
+
+  html[data-surface='subtle'] {
+    --card-shadow: none;
+  }
+
+  html[data-surface='elevated'] {
+    --card-shadow: 0 1px 2px hsl(0 0% 0% / 0.04), 0 3px 8px -2px hsl(0 0% 0% / 0.08);
+  }
+
+  html.dark[data-surface='elevated'] {
+    --card-shadow: 0 1px 2px hsl(0 0% 0% / 0.25), 0 4px 10px -2px hsl(0 0% 0% / 0.3);
+  }
+
+  body {
+    @apply bg-background font-body text-foreground;
+    overflow-x: hidden; /* Prevent horizontal scroll from drag-and-drop elements */
+    scroll-behavior: smooth; /* Smooth scrolling for better UX */
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--scrollbar-thumb) / 0.4) transparent;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  /* Overlay-style thin scrollbars (Windows classic bars are ~17px without this) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--scrollbar-thumb) / 0.4) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--scrollbar-thumb) / 0.35);
+    border: none;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--scrollbar-thumb) / 0.55);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--scrollbar-thumb-active) / 0.7);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Thin scrollbar variant for smaller containers */
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    border: none;
+  }
+
+  /* Hidden scrollbar but still scrollable */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-sidebar='content'] {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  [data-sidebar='content']::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dashboard-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .dashboard-scroll:hover,
+  .dashboard-scroll:focus-within,
+  .dashboard-scroll:active {
+    scrollbar-color: hsl(var(--scrollbar-thumb) / 0.45) transparent;
+  }
+
+  .dashboard-scroll::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+
+  .dashboard-scroll:hover::-webkit-scrollbar-thumb,
+  .dashboard-scroll:focus-within::-webkit-scrollbar-thumb,
+  .dashboard-scroll:active::-webkit-scrollbar-thumb {
+    background: hsl(var(--scrollbar-thumb) / 0.4);
+  }
+
+  /* Custom scrollbar for specific components */
+  .scrollbar-primary::-webkit-scrollbar-thumb {
+    background: hsl(var(--primary) / 0.6);
+  }
+
+  .scrollbar-primary::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary) / 0.8);
+  }
+
+  .scrollbar-muted::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.3);
+  }
+
+  .scrollbar-muted::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.5);
+  }
+
+  /* Fix for drag-and-drop elements causing horizontal overflow in RTL */
+  [data-rbd-draggable-id],
+  [data-rbd-drag-handle-draggable-id],
+  [data-dnd-kit-drag-overlay] {
+    max-width: 100vw !important;
+    left: 0 !important;
+    right: auto !important;
+  }
+
+  /* Ensure drag overlay elements don't extend beyond viewport */
+  [data-dnd-kit-drag-overlay] {
+    position: fixed !important;
+    z-index: 9999 !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100vh - 20px) !important;
+  }
+
+  /* Z-index management for proper layering */
+  .sidebar {
+    z-index: 40;
+  }
+
+  .sidebar-overlay {
+    z-index: 30;
+  }
+
+  .modal-overlay {
+    z-index: 50;
+  }
+
+  .dropdown-content {
+    z-index: 60;
+  }
+
+  .tooltip {
+    z-index: 70;
+  }
+
+  /* Fix for responsive modal positioning */
+  [data-radix-dialog-content] {
+    z-index: 50 !important;
+  }
+
+  [data-radix-select-content] {
+    z-index: 60 !important;
+  }
+
+  /* Ensure proper responsive behavior for sidebar */
+  @media (max-width: 1024px) {
+    .sidebar {
+      z-index: 45;
+    }
+  }
+
+  /* Fix for mobile sidebar overlay */
+  [data-sidebar='sidebar'][data-mobile='true'] {
+    z-index: 50;
+  }
+
+  /* Ensure proper spacing when sidebar is collapsed */
+  .group\/sidebar-wrapper[data-state='collapsed'] {
+    --sidebar-width: 3rem;
+  }
+
+  /* Fix for content area when sidebar is collapsed */
+  .group\/sidebar-wrapper[data-state='collapsed'] ~ main {
+    margin-left: 3rem;
+  }
+
+  /* Responsive fixes for smaller screens */
+  @media (max-width: 768px) {
+    .group\/sidebar-wrapper[data-state='collapsed'] ~ main {
+      margin-left: 0;
+    }
+  }
+
+  /* Enhanced styling for collapsed sidebar icons */
+  [data-sidebar='sidebar'][data-collapsible='icon'] .sidebar-icon-button {
+    @apply border-sidebar-border bg-sidebar-accent/50 hover:border-sidebar-accent-foreground/20 hover:bg-sidebar-accent h-8 w-8 rounded-md border transition-all duration-200;
+  }
+
+  /* Popover styling for collapsed sidebar */
+  [data-sidebar='sidebar'][data-collapsible='icon'] [data-radix-popover-content] {
+    @apply border-sidebar-border bg-sidebar shadow-lg;
+  }
+
+  /* Smooth transitions for sidebar state changes */
+  [data-sidebar='sidebar'] {
+    @apply transition-all duration-300 ease-in-out;
+  }
+
+  /* Icon-only button styling */
+  .sidebar-icon-only {
+    @apply flex h-8 w-8 items-center justify-center rounded-md;
+  }
+
+  .snowfall {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 0;
+  }
+
+  .snowfall ~ * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .snowfall__item {
+    position: absolute;
+    left: var(--snow-x);
+    top: -12vh;
+    width: var(--snow-size);
+    height: var(--snow-size);
+    opacity: var(--snow-opacity);
+    animation: snowfall-fall var(--snow-duration) linear infinite;
+    animation-delay: var(--snow-delay);
+  }
+
+  .snowfall__sway {
+    width: 100%;
+    height: 100%;
+    display: block;
+    color: hsl(var(--snow-color));
+    animation: snowfall-sway var(--snow-sway-duration) ease-in-out infinite;
+    animation-delay: var(--snow-delay);
+  }
+
+  .snowfall__dot {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    background: currentColor;
+  }
+
+  .snowfall__icon {
+    width: 100%;
+    height: 100%;
+    display: block;
+    fill: currentColor;
+  }
+
+  @keyframes snowfall-fall {
+    0% {
+      transform: translate3d(0, -12vh, 0);
+    }
+    100% {
+      transform: translate3d(0, 112vh, 0);
+    }
+  }
+
+  @keyframes snowfall-sway {
+    0% {
+      transform: translateX(calc(var(--snow-sway) * -1));
+    }
+    50% {
+      transform: translateX(var(--snow-sway));
+    }
+    100% {
+      transform: translateX(calc(var(--snow-sway) * -1));
+    }
+  }
+}
+
+@layer utilities {
+  /* Scrollbar utility classes */
+  .scrollbar-default {
+    scrollbar-width: auto;
+    scrollbar-color: hsl(var(--scrollbar-thumb)) hsl(var(--scrollbar-track));
+  }
+
+  .scrollbar-thin-util {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--scrollbar-thumb)) hsl(var(--scrollbar-track));
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------------------
+     NEXGUARD brand primitives
+     ------------------------------------------------------------------ */
+  .ng-wordmark {
+    font-family: 'NG Display', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+
+  .ng-wordmark-tight {
+    font-family: 'NG Display', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1;
+  }
+
+  .ng-eyebrow {
+    font-family: 'NG Display', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.625rem;
+    font-weight: 500;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .ng-gradient-text {
+    background-image: linear-gradient(100deg, hsl(var(--brand-from)), hsl(var(--brand-to)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .ng-mark {
+    filter: drop-shadow(0 4px 14px hsl(var(--brand-from) / 0.28));
+  }
+
+  /* Soft brand glow used behind hero / login surfaces */
+  .ng-mesh {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .ng-mesh::before {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    z-index: -2;
+    background:
+      radial-gradient(38% 42% at 18% 14%, hsl(var(--brand-from) / 0.28), transparent 70%),
+      radial-gradient(42% 46% at 84% 8%, hsl(var(--brand-to) / 0.22), transparent 72%),
+      radial-gradient(50% 50% at 62% 92%, hsl(252 84% 62% / 0.16), transparent 70%);
+    filter: blur(6px);
+    pointer-events: none;
+  }
+
+  .ng-mesh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      linear-gradient(hsl(var(--border) / 0.35) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--border) / 0.35) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(70% 60% at 50% 40%, black, transparent 78%);
+    -webkit-mask-image: radial-gradient(70% 60% at 50% 40%, black, transparent 78%);
+    pointer-events: none;
+    opacity: 0.55;
+  }
+
+  /* Panel card with a hairline brand edge */
+  .ng-panel {
+    border: 1px solid hsl(var(--border));
+    border-radius: calc(var(--radius) + 0.25rem);
+    background: hsl(var(--card) / 0.86);
+    backdrop-filter: blur(10px);
+  }
+
+  .ng-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+    background: hsl(var(--muted) / 0.6);
+  }
+
+  .ng-brand-bar {
+    background-image: linear-gradient(90deg, transparent, hsl(var(--brand-from) / 0.7), hsl(var(--brand-to) / 0.2), transparent);
+  }
+}
+
+@layer base {
+  /* Sharper navigation pills + gradient active rail */
+  [data-sidebar='menu-button'] {
+    border-radius: 0.7rem;
+  }
+
+  [data-sidebar='menu-button'][data-active='true'] {
+    background-image: linear-gradient(95deg, hsl(var(--brand-from) / 0.16), hsl(var(--brand-to) / 0.06) 55%, transparent);
+  }
+
+  [data-sidebar='menu-button'][data-active='true']::before {
+    width: 3px;
+    background-image: linear-gradient(180deg, hsl(var(--brand-from)), hsl(var(--brand-to)));
+    box-shadow: 0 0 10px hsl(var(--brand-from) / 0.55);
+  }
+
+  /* Brand typography for section headings */
+  h1,
+  h2,
+  .ng-heading {
+    font-family: 'NG Display', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background: hsl(var(--brand-from) / 0.28);
+  }
+
+  /* Branded focus ring */
+  :focus-visible {
+    outline-color: hsl(var(--brand-from) / 0.7);
+  }
+}
+
+@layer base {
+  /* Persian/Arabic script: wide Latin tracking breaks joining letters */
+  [dir='rtl'] .ng-wordmark,
+  [dir='rtl'] .ng-wordmark-tight,
+  [dir='rtl'] .ng-eyebrow,
+  [dir='rtl'] .ng-chip {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}

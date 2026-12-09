@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="g" x1="6" y1="3" x2="58" y2="61" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2BF2B7"/><stop offset="1" stop-color="#22A6FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3 58 12v22L32 61 6 34V12Z" stroke="url(#g)" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M20 44V20h6v24zM38 44V20h6v24zM26 20h6.6L38 35.5V44h-6.6L26 28.5z" fill="url(#g)"/>
+</svg>
