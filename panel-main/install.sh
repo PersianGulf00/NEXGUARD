@@ -12,6 +12,9 @@
 #     --dir PATH        install directory            (default /opt/nexguard)
 #     --port PORT       panel port                   (default 8000)
 #     --domain HOST     public domain for panels/links (default: server IP)
+#     --user NAME       owner username               (default admin)
+#     --password PASS   owner password               (default: generated)
+#     --reset-password  reset the owner password if an owner already exists
 #     --ref REF         git branch/tag to install    (default main)
 #     --repo URL        repository to clone          (default PersianGulf00/NEXGUARD)
 #     --no-docker       never try to install Docker
@@ -26,6 +29,9 @@ REPO_SUBDIR="${NEXGUARD_SUBDIR:-panel-main}"
 INSTALL_DIR="${NEXGUARD_DIR:-/opt/nexguard}"
 PANEL_PORT="${NEXGUARD_PORT:-8000}"
 DOMAIN="${NEXGUARD_DOMAIN:-}"
+ADMIN_USER="${NEXGUARD_ADMIN_USER:-admin}"
+ADMIN_PASSWORD="${NEXGUARD_ADMIN_PASSWORD:-}"
+RESET_PASSWORD=0
 ASSUME_DOCKER=1
 UNINSTALL=0
 
@@ -69,6 +75,9 @@ usage() {
     --dir PATH        install directory                 (default /opt/nexguard)
     --port PORT       panel port                        (default 8000)
     --domain HOST     public domain (enables HTTPS/secure cookies + passkeys)
+    --user NAME       owner username                    (default admin)
+    --password PASS   owner password                    (default: generated)
+    --reset-password  reset the owner password if one already exists
     --ref REF         git branch or tag to install      (default main)
     --repo URL        repository to clone
     --no-docker       never install Docker automatically
@@ -76,7 +85,9 @@ usage() {
     --help            show this message
 
   Environment equivalents:
-    NEXGUARD_DIR, NEXGUARD_PORT, NEXGUARD_DOMAIN, NEXGUARD_REF, NEXGUARD_REPO
+    NEXGUARD_DIR, NEXGUARD_PORT, NEXGUARD_DOMAIN
+    NEXGUARD_ADMIN_USER, NEXGUARD_ADMIN_PASSWORD
+    NEXGUARD_REF, NEXGUARD_REPO
 
 USAGE
   exit 0
@@ -88,6 +99,9 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="${2:?}"; shift 2 ;;
     --port) PANEL_PORT="${2:?}"; shift 2 ;;
     --domain) DOMAIN="${2:?}"; shift 2 ;;
+    --user|--username) ADMIN_USER="${2:?}"; shift 2 ;;
+    --password|--pass) ADMIN_PASSWORD="${2:?}"; shift 2 ;;
+    --reset-password) RESET_PASSWORD=1; shift ;;
     --ref) REPO_REF="${2:?}"; shift 2 ;;
     --repo) REPO_URL="${2:?}"; shift 2 ;;
     --no-docker) ASSUME_DOCKER=0; shift ;;
@@ -239,6 +253,27 @@ fi
 
 mkdir -p /var/lib/nexguard
 
+# -- reachability -------------------------------------------------------------
+step "Checking port $PANEL_PORT"
+if command -v ss >/dev/null 2>&1 && ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PANEL_PORT}$"; then
+  if ( cd "$SRC_DIR" && $COMPOSE ps -q nexguard 2>/dev/null | grep -q . ); then
+    ok "port $PANEL_PORT is served by the existing NEXGUARD container (updating in place)"
+  else
+    warn "port $PANEL_PORT is already used by another service — the panel may fail to start"
+    info "rerun with --port <free-port> if that happens"
+  fi
+else
+  ok "port $PANEL_PORT is free"
+fi
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi "Status: active"; then
+  ufw allow "${PANEL_PORT}/tcp" >/dev/null 2>&1 && ok "ufw: allowed ${PANEL_PORT}/tcp"
+fi
+if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+  firewall-cmd --quiet --permanent --add-port="${PANEL_PORT}/tcp" >/dev/null 2>&1 || true
+  firewall-cmd --quiet --reload >/dev/null 2>&1 || true
+  ok "firewalld: allowed ${PANEL_PORT}/tcp"
+fi
+
 # -- build & start ------------------------------------------------------------
 step "Building images (first run compiles the dashboard — this can take a few minutes)"
 ( cd "$SRC_DIR" && $COMPOSE build ) || die "image build failed"
@@ -261,13 +296,92 @@ else
   ok "panel is healthy"
 fi
 
-# -- owner setup key ----------------------------------------------------------
-step "Creating a one-time owner setup key"
-TEMP_KEY="$( ( cd "$SRC_DIR" && $COMPOSE exec -T nexguard nexguard-cli generate-temp-key ) 2>&1 || true )"
-KEY_VALUE="$(printf '%s' "$TEMP_KEY" \
-    | sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g' \
-    | sed -n 's/.*Temp key:[[:space:]]*//p' \
-    | tr -d '\r' | awk 'NF' | tail -1)"
+# -- owner account ------------------------------------------------------------
+gen_password() {
+  local pw
+  pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 20)"
+  [[ ${#pw} -ge 12 ]] || pw="Ng$(date +%s)${RANDOM}${RANDOM}x"
+  printf '%s' "$pw"
+}
+
+cli_run() {
+  local out
+  out="$( ( cd "$SRC_DIR" && $COMPOSE exec -T nexguard nexguard-cli "$@" ) 2>&1 || true )"
+  printf '%s' "$out" | sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g'
+}
+
+login_ok() {
+  local resp
+  resp="$(curl -fsS --max-time 8 -X POST "http://127.0.0.1:${PANEL_PORT}/api/admin/token" \
+      -H 'Content-Type: application/x-www-form-urlencoded' \
+      --data-urlencode "username=${ADMIN_USER}" \
+      --data-urlencode "password=${ADMIN_PASSWORD}" 2>/dev/null || true)"
+  case "$resp" in *access_token*) return 0 ;; *) return 1 ;; esac
+}
+
+write_credentials() {
+  local file="$1"
+  ( umask 077
+    {
+      printf 'NEXGUARD credentials\n'
+      printf 'panel    : %s://%s:%s/dashboard/\n' "$SCHEME" "$PUBLIC_HOST" "$PANEL_PORT"
+      printf 'username : %s\n' "$ADMIN_USER"
+      printf 'password : %s\n' "$ADMIN_PASSWORD"
+      printf 'created  : %s\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
+    } > "$file" ) 2>/dev/null || return 1
+  chmod 600 "$file" 2>/dev/null || true
+  return 0
+}
+
+CRED_FILE="/root/nexguard-credentials.txt"
+OWNER_READY=0
+KEY_VALUE=""
+
+if [[ "$READY" -eq 1 ]]; then
+  step "Creating the owner account ($ADMIN_USER)"
+  GENERATED_PASSWORD=0
+  if [[ -z "$ADMIN_PASSWORD" ]]; then
+    ADMIN_PASSWORD="$(gen_password)"
+    GENERATED_PASSWORD=1
+  fi
+
+  if login_ok; then
+    ok "an owner is already configured — login verified"
+    OWNER_READY=1
+  else
+    OWNER_ARGS=(create-owner --username "$ADMIN_USER" --password "$ADMIN_PASSWORD")
+    [[ "$RESET_PASSWORD" -eq 1 ]] && OWNER_ARGS+=(--reset-password)
+    OWNER_OUT="$(cli_run "${OWNER_ARGS[@]}")"
+    printf '%s\n' "$OWNER_OUT" | awk 'NF' | sed 's/^/  /'
+    if login_ok; then
+      [[ "$GENERATED_PASSWORD" -eq 1 ]] && ok "generated a random password"
+      ok "owner account is ready and the login was verified"
+      OWNER_READY=1
+    else
+      [[ "$GENERATED_PASSWORD" -eq 1 ]] && ADMIN_PASSWORD=""
+      warn "the owner login could not be verified automatically"
+      info "if an owner already exists it keeps its old password; reset it with:"
+      info "  cd $SRC_DIR && $COMPOSE exec nexguard nexguard-cli create-owner -u $ADMIN_USER -p '<new-password>' --reset-password"
+    fi
+  fi
+
+  CRED_SAVED=0
+  if [[ "$OWNER_READY" -eq 1 ]]; then
+    if write_credentials "$CRED_FILE"; then
+      CRED_SAVED=1
+      ok "credentials saved to $CRED_FILE"
+    fi
+  fi
+fi
+
+# -- fallback: setup key ------------------------------------------------------
+if [[ "$READY" -ne 1 || "$OWNER_READY" -ne 1 ]]; then
+  step "Creating a one-time owner setup key"
+  TEMP_KEY="$(cli_run generate-temp-key)"
+  KEY_VALUE="$(printf '%s' "$TEMP_KEY" \
+      | sed -n 's/.*Temp key:[[:space:]]*//p' \
+      | tr -d '\r' | awk 'NF' | tail -1)"
+fi
 
 print_summary() {
   printf '\n%s══════════════════════════════════════════════════════════════%s\n' "$C_MINT" "$C_RESET"
@@ -277,7 +391,13 @@ print_summary() {
   printf '  api docs   %s%s://%s:%s/docs%s\n' "$C_CYAN" "$SCHEME" "$PUBLIC_HOST" "$PANEL_PORT" "$C_RESET"
   printf '  directory  %s\n' "$SRC_DIR"
   printf '  data       %s\n' "/var/lib/nexguard"
-  if [[ -n "${KEY_VALUE:-}" ]]; then
+  if [[ "$OWNER_READY" -eq 1 ]]; then
+    printf '\n  %sowner login%s\n' "$C_DIM" "$C_RESET"
+    printf '    username  %s%s%s\n' "$C_BOLD" "$ADMIN_USER" "$C_RESET"
+    printf '    password  %s%s%s\n' "$C_BOLD" "$ADMIN_PASSWORD" "$C_RESET"
+    [[ "${CRED_SAVED:-0}" -eq 1 ]] && printf '    saved to  %s\n' "$CRED_FILE"
+    printf '    %schange the password from Settings → Account after the first login%s\n' "$C_DIM" "$C_RESET"
+  elif [[ -n "${KEY_VALUE:-}" ]]; then
     printf '\n  setup key  %s%s%s  %s(valid 5 minutes, single use)%s\n' "$C_BOLD" "$KEY_VALUE" "$C_RESET" "$C_DIM" "$C_RESET"
     printf '  %sOpen the dashboard → "Owner access" → paste the key to create your account.%s\n' "$C_DIM" "$C_RESET"
   else
@@ -293,6 +413,6 @@ print_summary() {
 print_summary
 
 if [[ -n "${KEY_VALUE:-}" ]]; then
-  info "the setup key expires in 5 minutes — rerun the command below if you miss it:"
+  info "the setup key expires in 5 minutes — regenerate it with:"
   info "  cd $SRC_DIR && $COMPOSE exec nexguard nexguard-cli generate-temp-key"
 fi
