@@ -220,6 +220,8 @@ else
     printf '\n## ---- written by install.sh ----\n'
     printf 'DOCS = True\n'
     printf 'DEBUG = False\n'
+    # keep SQLite inside the mounted volume so re-creating the container never loses data
+    printf 'SQLALCHEMY_DATABASE_URL = "sqlite+aiosqlite:////var/lib/nexguard/db.sqlite3"\n'
     if [[ -n "$DOMAIN" ]]; then
       printf 'ALLOWED_ORIGINS = "https://%s,http://%s"\n' "$DOMAIN" "$DOMAIN"
       printf 'PASSKEY_RP_ID = "%s"\n' "$DOMAIN"
