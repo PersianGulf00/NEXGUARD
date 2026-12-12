@@ -179,8 +179,29 @@ if [[ -z "$DOMAIN" ]]; then
 fi
 [[ -n "$DOMAIN" ]] || die "a domain is required: rerun with --domain analyze.example.com (or --no-https)"
 DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
+case "$DOMAIN" in
+  example.com|example.org|example.net|www.example.com|*.example.com|*.example.org|*.example.net)
+    die "--domain '$DOMAIN' is the documentation placeholder — pass your real domain, e.g. --domain mysite.com" ;;
+esac
 PUBLIC_SCHEME="https"
 [[ "$NO_HTTPS" -eq 1 ]] && PUBLIC_SCHEME="http"
+
+# ------------------------------------------------------------------- dns ---
+step "Checking DNS for $DOMAIN"
+if command -v curl >/dev/null 2>&1; then
+  SERVER_IP="$(curl -4 -fsS --max-time 6 https://api.ipify.org 2>/dev/null || true)"
+  DOMAIN_IP="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  if [[ -z "$DOMAIN_IP" ]]; then
+    warn "$DOMAIN does not resolve yet"
+    info "create an A record with name @ pointing to ${SERVER_IP:-this server} and rerun"
+  elif [[ -n "$SERVER_IP" && "$DOMAIN_IP" != "$SERVER_IP" ]]; then
+    warn "$DOMAIN resolves to $DOMAIN_IP, this server is $SERVER_IP"
+    info "if $DOMAIN_IP is a Cloudflare proxy address, switch the record to 'DNS only' (grey cloud)"
+    info "until the certificate is issued, then move it back to 'Proxied' with SSL mode Full (strict)"
+  else
+    ok "$DOMAIN → ${DOMAIN_IP}"
+  fi
+fi
 
 # ------------------------------------------------------------- preflight ---
 step "Preflight"
