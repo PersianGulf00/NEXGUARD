@@ -1,5 +1,6 @@
 {
 	#EMAIL#
+	#CA#
 	servers {
 		protocols h1 h2 h3
 	}
@@ -7,6 +8,7 @@
 
 {$DOMAIN} {
 	encode zstd gzip
+	#TLS#
 
 	handle /api/* {
 		reverse_proxy app:8000 {

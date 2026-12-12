@@ -40,6 +40,9 @@ REPO="${NEXA_REPO:-}"
 HTTP_PORT=80
 HTTPS_PORT=443
 APT_MIRROR="${NEXA_APT_MIRROR:-}"
+CERT_FILE=""
+KEY_FILE=""
+ACME_CA="${NEXA_ACME_CA:-}"
 NPM_REGISTRY="${NEXA_NPM_REGISTRY:-}"
 STOP_CONFLICTS=0
 NO_HTTPS=0
@@ -83,6 +86,9 @@ usage() {
     --http-port P     host port mapped to HTTP         (default 80)
     --https-port P    host port mapped to HTTPS        (default 443)
     --stop-conflicts  stop nginx/apache2/httpd/caddy and containers holding the ports
+    --acme-ca URL     alternative ACME directory (when Let's Encrypt is unreachable)
+    --cert PATH       static certificate PEM (e.g. a Cloudflare origin certificate)
+    --key PATH        matching private key — skips Let's Encrypt entirely
     --apt-mirror HOST Debian mirror used inside the image build (e.g. mirror.arvancloud.ir/debian)
     --npm-registry URL npm registry for the dashboard build (slow/blocked networks)
     --no-https        run behind plain HTTP on port 80 (no certificate)
@@ -104,6 +110,9 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="${2:?}"; shift 2 ;;
     --ref) REF="${2:?}"; shift 2 ;;
     --repo) REPO="${2:?}"; shift 2 ;;
+    --acme-ca) ACME_CA="${2:?}"; shift 2 ;;
+    --cert) CERT_FILE="${2:?}"; shift 2 ;;
+    --key) KEY_FILE="${2:?}"; shift 2 ;;
     --apt-mirror) APT_MIRROR="${2:?}"; shift 2 ;;
     --npm-registry) NPM_REGISTRY="${2:?}"; shift 2 ;;
     --http-port) HTTP_PORT="${2:?}"; shift 2 ;;
@@ -341,6 +350,22 @@ fi
 # -------------------------------------------------------------------- env ----
 step "Writing configuration"
 cd "$SRC_DIR"
+
+TLS_CERT_ENV=""
+TLS_KEY_ENV=""
+if [[ -n "$CERT_FILE" ]]; then
+  [[ -r "$CERT_FILE" ]] || die "cannot read --cert file: $CERT_FILE"
+  [[ -n "$KEY_FILE" && -r "$KEY_FILE" ]] || die "--cert needs a readable --key file"
+  mkdir -p "$SRC_DIR/certs"
+  cp "$CERT_FILE" "$SRC_DIR/certs/origin.pem"
+  cp "$KEY_FILE" "$SRC_DIR/certs/origin.key"
+  chmod 600 "$SRC_DIR/certs/origin.key"
+  TLS_CERT_ENV="/certs/origin.pem"
+  TLS_KEY_ENV="/certs/origin.key"
+  ok "static certificate installed (Let's Encrypt is skipped)"
+elif [[ -n "$KEY_FILE" ]]; then
+  die "--key requires --cert"
+fi
 DOMAIN_ENV="$DOMAIN"
 if [[ "$NO_HTTPS" -eq 1 ]]; then
   DOMAIN_ENV="http://${DOMAIN}"   # Caddy treats an http:// site address as plain HTTP
@@ -351,6 +376,9 @@ fi
   printf 'HTTP_PORT=%s\n' "$HTTP_PORT"
   printf 'HTTPS_PORT=%s\n' "$HTTPS_PORT"
   [[ -n "$APT_MIRROR" ]] && printf 'APT_MIRROR=%s\n' "$APT_MIRROR"
+  [[ -n "$ACME_CA" ]] && printf 'ACME_CA=%s\n' "$ACME_CA"
+  [[ -n "$TLS_CERT_ENV" ]] && printf 'TLS_CERT=%s\n' "$TLS_CERT_ENV"
+  [[ -n "$TLS_KEY_ENV" ]] && printf 'TLS_KEY=%s\n' "$TLS_KEY_ENV"
   [[ -n "$NPM_REGISTRY" ]] && printf 'NPM_REGISTRY=%s\n' "$NPM_REGISTRY"
   printf 'TZ=%s\n' "${TZ:-UTC}"
 } > .env
@@ -413,6 +441,9 @@ if [[ "$READY" -ne 1 ]]; then
   warn "the service did not answer in time"
   info "check the logs:  cd $SRC_DIR && $COMPOSE logs -n 80"
   info "common cause: DNS for $DOMAIN does not point to this server's IP yet"
+  info "if the log shows 'no route to host' for acme-v02.api.letsencrypt.org, outbound ACME is blocked:"
+  info "  use a Cloudflare origin certificate →  --cert origin.pem --key origin.key"
+  info "  or terminate TLS at Cloudflare →       --no-https --http-port 8080"
 else
   ok "application is healthy"
   ENGINE="$(curl -fsSk --max-time 5 "${HEALTH_URL}/api/health" | sed -n 's/.*"engine_ready":\(true\|false\).*/\1/p')"
