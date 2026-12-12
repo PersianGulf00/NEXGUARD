@@ -58,6 +58,8 @@ are active.
 | `--http-port P` | host port mapped to HTTP (default 80) |
 | `--https-port P` | host port mapped to HTTPS (default 443) |
 | `--stop-conflicts` | stop nginx/apache2/httpd/caddy and containers that hold those ports |
+| `--apt-mirror HOST` | Debian mirror for the image build (e.g. `mirror.arvancloud.ir/debian`) |
+| `--npm-registry URL` | npm registry for the dashboard build |
 | `--no-https` | serve plain HTTP on port 80 (no certificate) |
 | `--uninstall` | stop and remove everything, including certificates |
 | `--help` | full usage |
@@ -90,6 +92,20 @@ Prefer keeping your existing web server? Run NEXA on a private port behind it:
 curl -fsSL .../install.sh | sudo bash -s -- --domain <your-domain> --no-https --http-port 8080
 # then in your own server block:  proxy_pass http://127.0.0.1:8080;
 ```
+
+**Build fails at `apt-get update … exit code 100`** — the base image could not reach the Debian
+mirror (dead IPv6 route, blocked mirror, or docker's DNS). The image now forces IPv4 and retries, and
+only touches apt when `ca-certificates` is really missing. If your server still can't reach the
+default mirror:
+
+```bash
+curl -fsSL .../install.sh | sudo bash -s -- --domain example.com \
+  --apt-mirror mirror.arvancloud.ir/debian          # or another reachable mirror
+```
+
+Blocked npm? add `--npm-registry https://registry.npmmirror.com`. Broken DNS inside the build?
+`echo '{"dns":["1.1.1.1","8.8.8.8"]}' | sudo tee /etc/docker/daemon.json && sudo systemctl restart docker`
+(builds already run with host networking, so this is rarely needed).
 
 **`could not start the stack`** — inspect the logs: `cd /opt/nexa && docker compose logs -n 80`.
 
