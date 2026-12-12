@@ -14,6 +14,10 @@
 #     5. starts both containers behind Caddy with a free Let's Encrypt certificate
 #     6. waits until https://<domain>/api/health answers and prints the URL
 #
+#     --http-port P / --https-port P    host ports (default 80 / 443)
+#     --stop-conflicts   stop nginx/apache/containers that hold those ports
+#     --uninstall        stop and remove everything
+#
 #  Nothing else to do afterwards - no keys, no manual owner, no reverse proxy.
 # =============================================================================
 set -Eeuo pipefail
@@ -33,6 +37,9 @@ DOMAIN="${NEXA_DOMAIN:-}"
 EMAIL="${NEXA_EMAIL:-}"
 REF="${NEXA_REF:-}"
 REPO="${NEXA_REPO:-}"
+HTTP_PORT=80
+HTTPS_PORT=443
+STOP_CONFLICTS=0
 NO_HTTPS=0
 UNINSTALL=0
 ASSUME_YES=0
@@ -71,7 +78,11 @@ usage() {
     --dir PATH        install directory                (default /opt/nexa)
     --ref REF         git branch or tag to install     (default main)
     --repo OWNER/NAME repository to clone              (default ${REPO_DEFAULT})
+    --http-port P     host port mapped to HTTP         (default 80)
+    --https-port P    host port mapped to HTTPS        (default 443)
+    --stop-conflicts  stop nginx/apache2/httpd/caddy and containers holding the ports
     --no-https        run behind plain HTTP on port 80 (no certificate)
+                      (combine with --http-port 8080 to sit behind an existing proxy)
     --uninstall       stop everything and remove the installation
     -y, --yes         never ask questions
     --help            show this message
@@ -89,6 +100,9 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="${2:?}"; shift 2 ;;
     --ref) REF="${2:?}"; shift 2 ;;
     --repo) REPO="${2:?}"; shift 2 ;;
+    --http-port) HTTP_PORT="${2:?}"; shift 2 ;;
+    --https-port) HTTPS_PORT="${2:?}"; shift 2 ;;
+    --stop-conflicts) STOP_CONFLICTS=1; shift ;;
     --no-https) NO_HTTPS=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     -y|--yes) ASSUME_YES=1; shift ;;
@@ -194,29 +208,101 @@ fi
 [[ "$SRC_DIR" == "$INSTALL_DIR" ]] || info "note: the service will keep running from $SRC_DIR"
 
 # ------------------------------------------------------------------- ports ---
-step "Checking ports 80/443"
-busy_ports=""
-for p in 80 443; do
-  if command -v ss >/dev/null 2>&1 && ss -ltnH 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${p}$"; then
-    busy_ports="$busy_ports $p"
+step "Checking ports ${HTTP_PORT}/${HTTPS_PORT}"
+
+port_owner_line() {
+  command -v ss >/dev/null 2>&1 || return 0
+  ss -ltnpH 2>/dev/null | grep -E "[:.]$1[[:space:]]" | head -3 || true
+}
+
+port_busy() {
+  [[ -n "$(port_owner_line "$1")" ]]
+}
+
+our_stack_on() {
+  command -v docker >/dev/null 2>&1 || return 1
+  docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E "^nexa-web-1 .*:$1->" >/dev/null
+}
+
+free_one_port() {
+  local port=$1 released=0
+  for unit in nginx apache2 httpd caddy lighttpd; do
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "$unit" 2>/dev/null; then
+      if systemctl disable --now "$unit" >/dev/null 2>&1; then
+        ok "stopped $unit"
+        released=1
+      fi
+    fi
+  done
+  while IFS= read -r name; do
+    [[ -z "$name" ]] && continue
+    docker update --restart=no "$name" >/dev/null 2>&1 || true
+    if docker stop "$name" >/dev/null 2>&1; then
+      ok "stopped container $name"
+      released=1
+    fi
+  done < <(docker ps --filter "publish=${port}" --format '{{.Names}}' 2>/dev/null || true)
+  [[ "$released" -eq 1 ]] && sleep 1
+
+  # last resort: kill whatever process still holds the socket
+  if port_busy "$port"; then
+    if command -v fuser >/dev/null 2>&1 && fuser -k -n tcp "$port" >/dev/null 2>&1; then
+      ok "killed the process holding port $port"
+      sleep 1
+    fi
+  fi
+  ! port_busy "$port"
+}
+
+CONFLICTS=""
+for p in "$HTTP_PORT" "$HTTPS_PORT"; do
+  port_busy "$p" || continue
+  if our_stack_on "$p"; then
+    info "port $p is already served by this NEXA stack (updating in place)"
+  else
+    CONFLICTS="${CONFLICTS:+$CONFLICTS }$p"
   fi
 done
-if [[ -n "$busy_ports" ]]; then
-  if ( cd "$SRC_DIR" && $COMPOSE ps -q 2>/dev/null | grep -q . ); then
-    ok "an existing NEXA stack owns these ports — updating in place"
-  else
-    warn "port(s)$busy_ports already in use by another service"
-    info "stop it (nginx/apache) or run behind a proxy, then rerun"
-  fi
+
+if [[ -z "$CONFLICTS" ]]; then
+  ok "ports ${HTTP_PORT}/${HTTPS_PORT} are available"
 else
-  ok "ports 80 and 443 are free"
+  warn "port(s) ${CONFLICTS} already in use:"
+  for p in $CONFLICTS; do
+    owner="$(port_owner_line "$p" | sed -E 's/.*users:\(\((.*)\)\).*/\1/' | tr '\n' ' ')"
+    [[ -n "$owner" ]] && info "  :$p held by $owner"
+  done
+
+  DO_FREE=0
+  if [[ "$STOP_CONFLICTS" -eq 1 ]]; then
+    DO_FREE=1
+  elif [[ -t 0 && "$ASSUME_YES" -eq 0 ]]; then
+    printf '  stop those services and continue? [y/N] '
+    read -r ANSWER || ANSWER=""
+    [[ "$ANSWER" =~ ^[Yy]$ ]] && DO_FREE=1
+  fi
+
+  if [[ "$DO_FREE" -eq 1 ]]; then
+    STILL=""
+    for p in $CONFLICTS; do
+      free_one_port "$p" || STILL="$STILL $p"
+    done
+    [[ -z "$STILL" ]] || die "could not free port(s) ${STILL# } — stop the owner manually and rerun"
+    ok "port(s) ${CONFLICTS} freed"
+  else
+    info "free them and rerun, or let the installer do it:"
+    info "  sudo bash install.sh --domain $DOMAIN --stop-conflicts"
+    info "manual check:  sudo ss -ltnp '( sport = :${HTTP_PORT} )'"
+    info "common owners: nginx · apache2/httpd · caddy · an old docker container"
+    die "port(s) ${CONFLICTS} are in use — nothing was changed"
+  fi
 fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi "status: active"; then
-  ufw allow 80/tcp >/dev/null 2>&1 || true
-  ufw allow 443/tcp >/dev/null 2>&1 || true
-  ufw allow 443/udp >/dev/null 2>&1 || true
-  ok "ufw: opened 80/tcp and 443/tcp+udp"
+  ufw allow "${HTTP_PORT}/tcp" >/dev/null 2>&1 || true
+  ufw allow "${HTTPS_PORT}/tcp" >/dev/null 2>&1 || true
+  ufw allow "${HTTPS_PORT}/udp" >/dev/null 2>&1 || true
+  ok "ufw: opened ${HTTP_PORT}/tcp and ${HTTPS_PORT}/tcp+udp"
 fi
 if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
   firewall-cmd -q --permanent --add-service=http >/dev/null 2>&1 || true
@@ -235,10 +321,16 @@ fi
 {
   printf 'DOMAIN=%s\n' "$DOMAIN_ENV"
   printf 'ACME_EMAIL=%s\n' "$EMAIL"
+  printf 'HTTP_PORT=%s\n' "$HTTP_PORT"
+  printf 'HTTPS_PORT=%s\n' "$HTTPS_PORT"
   printf 'TZ=%s\n' "${TZ:-UTC}"
 } > .env
 chmod 600 .env
-ok ".env written (domain: $DOMAIN)"
+ok ".env written (domain: $DOMAIN, ports: ${HTTP_PORT}/${HTTPS_PORT})"
+if [[ "$PUBLIC_SCHEME" == "https" && ( "$HTTP_PORT" != "80" || "$HTTPS_PORT" != "443" ) ]]; then
+  warn "Let's Encrypt needs the domain reachable on public ports 80/443"
+  info "with custom host ports, keep your own proxy in front and use: --no-https --http-port 8080"
+fi
 
 # ------------------------------------------------------------------- build ---
 step "Building images (first run takes a few minutes)"
@@ -248,10 +340,16 @@ step "Starting services"
 
 # ------------------------------------------------------------------ health ---
 HEALTH_HOST="$DOMAIN"
-step "Waiting for $PUBLIC_SCHEME://$DOMAIN/api/health"
+HEALTH_URL="${PUBLIC_SCHEME}://${HEALTH_HOST}"
+if [[ "$PUBLIC_SCHEME" == "https" && "$HTTPS_PORT" != "443" ]]; then
+  HEALTH_URL="${HEALTH_URL}:${HTTPS_PORT}"
+elif [[ "$PUBLIC_SCHEME" == "http" && "$HTTP_PORT" != "80" ]]; then
+  HEALTH_URL="${HEALTH_URL}:${HTTP_PORT}"
+fi
+step "Waiting for ${HEALTH_URL}/api/health"
 READY=0
 for i in $(seq 1 60); do
-  if curl -fsSk --max-time 5 "${PUBLIC_SCHEME}://${HEALTH_HOST}/api/health" >/dev/null 2>&1; then
+  if curl -fsSk --max-time 5 "${HEALTH_URL}/api/health" >/dev/null 2>&1; then
     READY=1
     break
   fi
@@ -265,7 +363,7 @@ if [[ "$READY" -ne 1 ]]; then
   info "common cause: DNS for $DOMAIN does not point to this server's IP yet"
 else
   ok "application is healthy"
-  ENGINE="$(curl -fsSk --max-time 5 "${PUBLIC_SCHEME}://${HEALTH_HOST}/api/health" | sed -n 's/.*"engine_ready":\(true\|false\).*/\1/p')"
+  ENGINE="$(curl -fsSk --max-time 5 "${HEALTH_URL}/api/health" | sed -n 's/.*"engine_ready":\(true\|false\).*/\1/p')"
   if [[ "$ENGINE" == "false" ]]; then
     warn "the test engine (sing-box) is not visible inside the app container"
     info "rebuild with:  cd $SRC_DIR && $COMPOSE build --no-cache app"
@@ -278,8 +376,8 @@ fi
 printf '\n%s══════════════════════════════════════════════════════════════%s\n' "$C_MINT" "$C_RESET"
 printf ' %sNEXA is live%s\n' "$C_BOLD" "$C_RESET"
 printf '%s══════════════════════════════════════════════════════════════%s\n' "$C_MINT" "$C_RESET"
-printf '  url        %s%s://%s%s\n' "$C_AZURE" "$PUBLIC_SCHEME" "$DOMAIN" "$C_RESET"
-printf '  api docs   %s%s://%s/api/docs%s\n' "$C_AZURE" "$PUBLIC_SCHEME" "$DOMAIN" "$C_RESET"
+printf '  url        %s%s%s\n' "$C_AZURE" "$HEALTH_URL" "$C_RESET"
+printf '  api docs   %s%s/api/docs%s\n' "$C_AZURE" "$HEALTH_URL" "$C_RESET"
 printf '  directory  %s\n' "$SRC_DIR"
 printf '\n  %slifecycle%s\n' "$C_DIM" "$C_RESET"
 printf '    cd %s && %s ps        # status\n' "$SRC_DIR" "$COMPOSE"
