@@ -109,6 +109,16 @@ Blocked npm? add `--npm-registry https://registry.npmmirror.com`. Broken DNS ins
 
 **`could not start the stack`** — inspect the logs: `cd /opt/nexa && docker compose logs -n 80`.
 
+**The installer waits for `https://example.com/api/health` forever** — the domain placeholder was passed
+literally. `example.com` is not yours, so no certificate can be issued. Re-run with your real host, or fix
+the existing install:
+
+```bash
+cd /opt/nexa && sed -i 's|^DOMAIN=.*|DOMAIN=mysite.com|' .env && docker compose up -d --force-recreate
+```
+
+(The installer now rejects `example.com/.org/.net` and prints a DNS check for the domain it is about to use.)
+
 **Certificate never issues** — the domain must resolve to this server and ports 80/443 must be reachable
 from the internet; with Cloudflare, start with the record set to *DNS only*.
 
