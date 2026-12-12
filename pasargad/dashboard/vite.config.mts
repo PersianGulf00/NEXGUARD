@@ -73,6 +73,9 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         navigateFallback: '/index.html',
+        // The Monaco editor chunk is ~3.7 MB; the default 2 MiB precache limit fails the build. Large lazy chunks
+        // are still cached at runtime by runtimeCaching below.
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         globIgnores: ['statics/editor.api*.js', 'statics/ts.worker*.js'],
         // Preserve the shell offline without downloading every lazy chunk on install.

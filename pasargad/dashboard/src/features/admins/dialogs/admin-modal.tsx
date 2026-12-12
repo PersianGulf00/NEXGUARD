@@ -253,8 +253,19 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
         : dataLimitHasValue
           ? { data_limit: normalizeDataLimit(values.data_limit) }
           : {}
+      const expireAtChanged = !!form.formState.dirtyFields.expire_at
+      const expireAtPayload = editingAdmin
+        ? expireAtChanged
+          ? values.expire_at
+            ? { expire_at: new Date(values.expire_at).toISOString() }
+            : { remove_expire_at: true }
+          : {}
+        : values.expire_at
+          ? { expire_at: new Date(values.expire_at).toISOString() }
+          : {}
       const editData = {
         password: values.password || undefined,
+        ...expireAtPayload,
         ...(form.formState.dirtyFields.status ? { status: values.status || 'active' } : {}),
         ...dataLimitPayload,
         discord_webhook: values.discord_webhook,
@@ -300,6 +311,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
           password: values.password, // Ensure password is present
           status: values.status || 'active',
           ...dataLimitPayload,
+          ...expireAtPayload,
           discord_webhook: values.discord_webhook,
           sub_domain: values.sub_domain,
           sub_template: values.sub_template,
@@ -479,6 +491,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                   )}
                 />
                 <AdminDataLimitField form={form} />
+                <AdminExpireAtField form={form} />
               </div>
 
               {/* Advanced settings: collapsed by default */}
@@ -968,6 +981,44 @@ function AdminDataLimitField({ form }: { form: AdminForm }) {
           </FormItem>
         )
       }}
+    />
+  )
+}
+
+function toDatetimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function AdminExpireAtField({ form }: { form: AdminForm }) {
+  const { t } = useTranslation()
+
+  return (
+    <FormField
+      control={form.control}
+      name="expire_at"
+      render={({ field }) => (
+        <FormItem className="relative">
+          <FormLabel>{t('admins.panelExpireAt', { defaultValue: 'Panel expiry date' })}</FormLabel>
+          <FormControl>
+            <Input
+              type="datetime-local"
+              dir="ltr"
+              value={toDatetimeLocalValue(field.value)}
+              onChange={event => field.onChange(event.target.value || null)}
+            />
+          </FormControl>
+          <p className="text-muted-foreground mt-1 text-[11px]">
+            {t('admins.panelExpireAtHint', {
+              defaultValue: 'Leave empty for a panel with no expiry. When the date passes, the panel is disabled.',
+            })}
+          </p>
+          <FormMessage />
+        </FormItem>
+      )}
     />
   )
 }

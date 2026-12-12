@@ -458,6 +458,7 @@ export interface AdminDetails {
   total_users?: number;
   used_traffic?: number;
   data_limit?: number | null;
+  expire_at?: string | null;
   status?: AdminStatus;
   sub_template?: string | null;
   lifetime_used_traffic?: number | null;
@@ -482,6 +483,8 @@ export interface AdminModify {
   discord_webhook?: string | null;
   status?: AdminModifyStatus;
   data_limit?: number | null;
+  expire_at?: string | null;
+  remove_expire_at?: boolean;
   sub_template?: string | null;
   sub_domain?: string | null;
   profile_title?: string | null;

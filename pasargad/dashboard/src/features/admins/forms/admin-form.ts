@@ -54,6 +54,8 @@ export const adminFormSchema = z
     role_id: z.number().min(1, 'Role is required'),
     status: adminStatusEditEnum.optional(),
     data_limit: z.union([z.literal('').transform(() => null), z.null(), z.coerce.number().min(0)]).optional(),
+    // Local datetime string from <input type="datetime-local">; empty means no panel expiry.
+    expire_at: z.string().nullable().optional(),
     is_disabled: z.boolean().optional(),
     discord_webhook: z.string().optional(),
     sub_domain: z.string().optional(),
@@ -144,6 +146,7 @@ export const adminFormDefaultValues: Partial<AdminFormValuesInput> = {
   passwordConfirm: '',
   status: 'active',
   data_limit: null,
+  expire_at: null,
   is_disabled: false,
   discord_webhook: '',
   sub_domain: '',
