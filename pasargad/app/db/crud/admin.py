@@ -211,6 +211,10 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
     if modified_admin.password is not None:
         db_admin.hashed_password = await hash_password(modified_admin.password)
         db_admin.password_reset_at = datetime.now(UTC)
+    if modified_admin.remove_expire_at:
+        db_admin.expire_at = None
+    elif modified_admin.expire_at is not None:
+        db_admin.expire_at = modified_admin.expire_at
     if modified_admin.role_id is not None:
         db_admin.role_id = modified_admin.role_id
     if modified_admin.permission_overrides is not None:
@@ -862,3 +866,50 @@ async def remove_admins(db: AsyncSession, admin_ids: list[int]) -> None:
     await db.execute(delete(AdminUsageLogs).where(AdminUsageLogs.admin_id.in_(admin_ids)))
     await db.execute(delete(Admin).where(Admin.id.in_(admin_ids)))
     await db.commit()
+
+
+async def get_expired_panel_admins(db: AsyncSession) -> list[Admin]:
+    """Return non-disabled admins whose panel expiry moment has passed."""
+    stmt = (
+        select(Admin)
+        .options(selectinload(Admin.role))
+        .where(
+            Admin.expire_at.isnot(None),
+            Admin.expire_at <= datetime.now(UTC),
+            Admin.status != AdminStatus.disabled,
+        )
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def apply_expired_user_penalty(db: AsyncSession, removed_counts: dict[int, int]) -> dict[int, int]:
+    """
+    Permanently lower the user capacity of admins whose users expired and were deleted.
+
+    removed_counts maps admin_id -> number of users that admin created and that were just deleted
+    by expiry. Each deleted user lowers the admin's max_users by one (never below zero). Renewing
+    nothing brings the slot back, because the new cap is stored on the admin's permission_overrides.
+    Admins without a user cap (unlimited) are skipped.
+
+    Returns a mapping admin_id -> new max_users for the admins that were changed.
+    """
+    if not removed_counts:
+        return {}
+    stmt = select(Admin).options(selectinload(Admin.role)).where(Admin.id.in_(list(removed_counts)))
+    changed: dict[int, int] = {}
+    for admin in (await db.execute(stmt)).scalars().all():
+        role_limit = None
+        if admin.role is not None and admin.role.limits:
+            role_limit = RoleLimits.model_validate(admin.role.limits).max_users
+        overrides = dict(admin.permission_overrides or {})
+        override_limit = overrides.get("max_users")
+        current_limit = override_limit if override_limit is not None else role_limit
+        if current_limit is None:
+            continue
+        new_limit = max(0, current_limit - removed_counts[admin.id])
+        overrides["max_users"] = new_limit
+        admin.permission_overrides = overrides
+        changed[admin.id] = new_limit
+    if changed:
+        await db.commit()
+    return changed

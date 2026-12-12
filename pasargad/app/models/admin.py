@@ -129,6 +129,7 @@ class AdminDetails(AdminContactInfo):
     total_users: int = 0
     used_traffic: int = 0
     data_limit: int | None = None
+    expire_at: OptionalAwareDatetime = None
     status: AdminStatus = AdminStatus.active
     sub_template: str | None = None
     lifetime_used_traffic: int | None = None
@@ -170,6 +171,9 @@ class AdminModify(BaseModel):
     discord_webhook: str | None = None
     status: AdminStatusModify | None = None
     data_limit: int | None = None
+    # Panel expiry. Set a datetime to expire the panel at that moment; use remove_expire_at to clear it.
+    expire_at: OptionalAwareDatetime = None
+    remove_expire_at: bool = False
     sub_template: str | None = None
     sub_domain: str | None = None
     profile_title: str | None = None

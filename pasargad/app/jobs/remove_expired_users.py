@@ -2,6 +2,7 @@ import asyncio
 
 from app import notification, scheduler
 from app.db import GetDB
+from app.db.crud.admin import apply_expired_user_penalty
 from app.db.crud.user import AUTODELETE_MAX_USERS_PER_RUN, autodelete_expired_users
 from app.jobs.dependencies import SYSTEM_ADMIN
 from app.settings import cleanup_settings
@@ -21,9 +22,19 @@ async def remove_expired_users():
             default_autodelete_days=retention.expired_users_retention_days,
         )
 
+        removed_per_admin: dict[int, int] = {}
         for user in deleted_users:
             asyncio.create_task(notification.remove_user(user=user, by=SYSTEM_ADMIN))
             logger.info(f"User `{user.username}` has been deleted due to expiration.")
+            if user.admin is not None and user.admin.id is not None:
+                removed_per_admin[user.admin.id] = removed_per_admin.get(user.admin.id, 0) + 1
+
+        if removed_per_admin:
+            changed = await apply_expired_user_penalty(db, removed_per_admin)
+            for admin_id, new_limit in changed.items():
+                logger.info(
+                    f"Admin id {admin_id} user capacity lowered to {new_limit} after expired users were deleted."
+                )
 
         if len(deleted_users) == AUTODELETE_MAX_USERS_PER_RUN:
             logger.warning(

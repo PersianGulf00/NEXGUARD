@@ -17,13 +17,15 @@ from app import notification, scheduler
 from app.db import GetDB
 from app.db.crud.admin import (
     bulk_create_admin_notification_reminders,
+    get_expired_panel_admins,
     get_usage_percentage_reached_admins,
+    update_admin_status,
 )
-from app.db.models import Admin, AdminNotificationReminder, ReminderType
+from app.db.models import Admin, AdminNotificationReminder, AdminStatus, ReminderType
 from app.models.admin import AdminDetails, AdminRoleData
 from app.models.admin_role import RoleLimits
 from app.models.validators import ListValidator
-from app.operation.admin_sync import limit_exceeded_admins
+from app.operation.admin_sync import limit_exceeded_admins, sync_admin_users_for_block_transition
 from app.settings import notification_enable
 from app.utils.logger import get_logger
 from config import job_settings, runtime_settings
@@ -113,11 +115,25 @@ async def _send_usage_limit_warning_notifications(db):
             await bulk_create_admin_notification_reminders(db, successfully_sent)
 
 
+async def disable_expired_panel_admins(db, logger=None) -> int:
+    """Disable admin panels whose expire_at has passed and cut their users off the nodes."""
+    admins = await get_expired_panel_admins(db)
+    for admin in admins:
+        await update_admin_status(db, admin, AdminStatus.disabled)
+        synced_count = await sync_admin_users_for_block_transition(db, admin, was_blocked=False)
+        if logger:
+            logger.info(f'Admin "{admin.username}" panel expired; status changed to disabled')
+            if synced_count:
+                logger.info(f'Admin "{admin.username}" removed {synced_count} users from nodes')
+    return len(admins)
+
+
 async def limit_admins_job():
     """Send warning notifications and flip active admins to limited when they exceed data_limit."""
     async with GetDB() as db:
         await _send_usage_limit_warning_notifications(db)
         await limit_exceeded_admins(db, logger=logger)
+        await disable_expired_panel_admins(db, logger=logger)
 
 
 if runtime_settings.role.runs_scheduler:
