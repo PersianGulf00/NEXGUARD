@@ -18,5 +18,8 @@ RUN npm run build
 # ---- edge server -----------------------------------------------------------
 FROM caddy:2.9-alpine
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/entrypoint.sh /usr/local/bin/nexa-entrypoint.sh
+RUN chmod +x /usr/local/bin/nexa-entrypoint.sh
 COPY --from=build /app/dist /srv
 EXPOSE 80 443 443/udp
+ENTRYPOINT ["/usr/local/bin/nexa-entrypoint.sh"]

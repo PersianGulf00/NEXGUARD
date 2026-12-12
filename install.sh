@@ -356,6 +356,7 @@ fi
 } > .env
 chmod 600 .env
 ok ".env written (domain: $DOMAIN, ports: ${HTTP_PORT}/${HTTPS_PORT})"
+[[ -z "$EMAIL" ]] && info "no --email given: the certificate is issued without an account e-mail (fine, just no expiry notices)"
 if [[ "$PUBLIC_SCHEME" == "https" && ( "$HTTP_PORT" != "80" || "$HTTPS_PORT" != "443" ) ]]; then
   warn "Let's Encrypt needs the domain reachable on public ports 80/443"
   info "with custom host ports, keep your own proxy in front and use: --no-https --http-port 8080"
@@ -381,6 +382,13 @@ if ! ( cd "$SRC_DIR" && $COMPOSE build ); then
 fi
 step "Starting services"
 ( cd "$SRC_DIR" && $COMPOSE up -d --remove-orphans ) || die "could not start the stack"
+
+sleep 4
+if ( cd "$SRC_DIR" && $COMPOSE ps 2>/dev/null | grep -qi "restarting" ); then
+  warn "a container keeps restarting — last log lines:"
+  ( cd "$SRC_DIR" && $COMPOSE logs --tail 25 web 2>&1 | sed 's/^/    /' ) || true
+  die "the edge container cannot start — fix the error above and rerun"
+fi
 
 # ------------------------------------------------------------------ health ---
 HEALTH_HOST="$DOMAIN"
