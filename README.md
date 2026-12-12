@@ -119,6 +119,11 @@ cd /opt/nexa && sed -i 's|^DOMAIN=.*|DOMAIN=mysite.com|' .env && docker compose 
 
 (The installer now rejects `example.com/.org/.net` and prints a DNS check for the domain it is about to use.)
 
+**`nexa-web-1` restarts in a loop, `docker compose logs web` shows `email: wrong argument count`** —
+an empty `ACME_EMAIL` used to break Caddy's global block. Fixed (the address is now injected only when
+valid); on an older checkout either set `ACME_EMAIL=you@yourdomain.com` in `.env` and
+`docker compose up -d --force-recreate web`, or pull and rebuild.
+
 **Certificate never issues** — the domain must resolve to this server and ports 80/443 must be reachable
 from the internet; with Cloudflare, start with the record set to *DNS only*.
 
