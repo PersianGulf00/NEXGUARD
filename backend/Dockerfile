@@ -7,18 +7,36 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SINGBOX_BIN=/usr/local/bin/sing-box
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
-    && rm -rf /var/lib/apt/lists/*
+# ca-certificates are usually already in the python slim base - only touch apt when
+# they are missing, and never let a flaky mirror break the whole build:
+#   * ForceIPv4       -> servers with a dead IPv6 route no longer hang on apt
+#   * Acquire::Retries -> transient mirror hiccups are retried
+#   * APT_MIRROR      -> point at a closer/allow-listed Debian mirror when needed
+ARG APT_MIRROR=""
+RUN set -eux; \
+    if [ -n "$APT_MIRROR" ]; then \
+        for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources; do \
+            [ -f "$f" ] && sed -i "s|deb.debian.org|${APT_MIRROR}|g" "$f" || true; \
+        done; \
+    fi; \
+    if [ ! -f /etc/ssl/certs/ca-certificates.crt ]; then \
+        ok=0; \
+        for attempt in 1 2 3; do \
+            apt-get update -o Acquire::Retries=5 -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=25 \
+                && apt-get install -y --no-install-recommends ca-certificates \
+                && ok=1 && break; \
+            echo "apt attempt $attempt failed, retrying…"; sleep 3; \
+        done; \
+        rm -rf /var/lib/apt/lists/*; \
+        [ "$ok" = "1" ]; \
+    fi; \
+    test -f /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=engine /usr/local/bin/sing-box /usr/local/bin/sing-box
 
-# CA bundle used inside the tunnel
-RUN curl -fsSL https://curl.se/ca/cacert.pem -o /usr/local/share/ca-certificates/nexa-ca.crt || true
-
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --retries 5 --timeout 60 -r requirements.txt
 
 COPY app ./app
 

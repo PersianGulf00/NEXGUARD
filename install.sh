@@ -39,6 +39,8 @@ REF="${NEXA_REF:-}"
 REPO="${NEXA_REPO:-}"
 HTTP_PORT=80
 HTTPS_PORT=443
+APT_MIRROR="${NEXA_APT_MIRROR:-}"
+NPM_REGISTRY="${NEXA_NPM_REGISTRY:-}"
 STOP_CONFLICTS=0
 NO_HTTPS=0
 UNINSTALL=0
@@ -81,6 +83,8 @@ usage() {
     --http-port P     host port mapped to HTTP         (default 80)
     --https-port P    host port mapped to HTTPS        (default 443)
     --stop-conflicts  stop nginx/apache2/httpd/caddy and containers holding the ports
+    --apt-mirror HOST Debian mirror used inside the image build (e.g. mirror.arvancloud.ir/debian)
+    --npm-registry URL npm registry for the dashboard build (slow/blocked networks)
     --no-https        run behind plain HTTP on port 80 (no certificate)
                       (combine with --http-port 8080 to sit behind an existing proxy)
     --uninstall       stop everything and remove the installation
@@ -100,6 +104,8 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="${2:?}"; shift 2 ;;
     --ref) REF="${2:?}"; shift 2 ;;
     --repo) REPO="${2:?}"; shift 2 ;;
+    --apt-mirror) APT_MIRROR="${2:?}"; shift 2 ;;
+    --npm-registry) NPM_REGISTRY="${2:?}"; shift 2 ;;
     --http-port) HTTP_PORT="${2:?}"; shift 2 ;;
     --https-port) HTTPS_PORT="${2:?}"; shift 2 ;;
     --stop-conflicts) STOP_CONFLICTS=1; shift ;;
@@ -323,6 +329,8 @@ fi
   printf 'ACME_EMAIL=%s\n' "$EMAIL"
   printf 'HTTP_PORT=%s\n' "$HTTP_PORT"
   printf 'HTTPS_PORT=%s\n' "$HTTPS_PORT"
+  [[ -n "$APT_MIRROR" ]] && printf 'APT_MIRROR=%s\n' "$APT_MIRROR"
+  [[ -n "$NPM_REGISTRY" ]] && printf 'NPM_REGISTRY=%s\n' "$NPM_REGISTRY"
   printf 'TZ=%s\n' "${TZ:-UTC}"
 } > .env
 chmod 600 .env
@@ -334,7 +342,22 @@ fi
 
 # ------------------------------------------------------------------- build ---
 step "Building images (first run takes a few minutes)"
-( cd "$SRC_DIR" && $COMPOSE build ) || die "image build failed — see the output above"
+if ! ( cd "$SRC_DIR" && $COMPOSE build ); then
+  warn "the image build failed — running a few network checks"
+  if command -v getent >/dev/null 2>&1 && ! getent hosts deb.debian.org >/dev/null 2>&1; then
+    info "DNS cannot resolve deb.debian.org — give docker a resolver:"
+    info "  echo '{\"dns\":[\"1.1.1.1\",\"8.8.8.8\"]}' > /etc/docker/daemon.json && systemctl restart docker"
+  fi
+  if command -v curl >/dev/null 2>&1 && ! curl -4 -fsS --max-time 8 https://deb.debian.org/debian/ >/dev/null 2>&1; then
+    info "the Debian mirror is unreachable over IPv4 — retry with a closer mirror:"
+    info "  sudo bash install.sh --domain $DOMAIN --apt-mirror mirror.arvancloud.ir/debian"
+  fi
+  if command -v curl >/dev/null 2>&1 && ! curl -4 -fsS --max-time 8 https://registry.npmjs.org/ >/dev/null 2>&1; then
+    info "npmjs is unreachable — retry with a mirror registry:"
+    info "  sudo bash install.sh --domain $DOMAIN --npm-registry https://registry.npmmirror.com"
+  fi
+  die "image build failed — see the output above"
+fi
 step "Starting services"
 ( cd "$SRC_DIR" && $COMPOSE up -d --remove-orphans ) || die "could not start the stack"
 

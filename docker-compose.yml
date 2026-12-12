@@ -4,6 +4,11 @@ services:
   app:
     build:
       context: ./backend
+      # host networking for the build keeps apt/pip working on servers whose
+      # docker bridge DNS or IPv6 route is broken (common on fresh VPSes)
+      network: host
+      args:
+        APT_MIRROR: ${APT_MIRROR:-}
     restart: always
     environment:
       SINGBOX_BIN: /usr/local/bin/sing-box
@@ -22,6 +27,9 @@ services:
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
+      network: host
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: always
     depends_on:
       - app
