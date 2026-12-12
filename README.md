@@ -58,6 +58,8 @@ are active.
 | `--http-port P` | host port mapped to HTTP (default 80) |
 | `--https-port P` | host port mapped to HTTPS (default 443) |
 | `--stop-conflicts` | stop nginx/apache2/httpd/caddy and containers that hold those ports |
+| `--cert PATH` / `--key PATH` | static certificate (Cloudflare origin cert) — skips ACME |
+| `--acme-ca URL` | alternative ACME directory |
 | `--apt-mirror HOST` | Debian mirror for the image build (e.g. `mirror.arvancloud.ir/debian`) |
 | `--npm-registry URL` | npm registry for the dashboard build |
 | `--no-https` | serve plain HTTP on port 80 (no certificate) |
@@ -123,6 +125,40 @@ cd /opt/nexa && sed -i 's|^DOMAIN=.*|DOMAIN=mysite.com|' .env && docker compose 
 an empty `ACME_EMAIL` used to break Caddy's global block. Fixed (the address is now injected only when
 valid); on an older checkout either set `ACME_EMAIL=you@yourdomain.com` in `.env` and
 `docker compose up -d --force-recreate web`, or pull and rebuild.
+
+**`no route to host` for `acme-v02.api.letsencrypt.org`** — outbound ACME is blocked by the provider
+(common on filtered hosting). NEXA does not need Let's Encrypt: two supported ways out.
+
+*Recommended — Cloudflare origin certificate (Full strict):*
+
+1. Cloudflare → **SSL/TLS → Origin Server → Create Certificate** (RSA, 15 years, hostnames
+   `example.com, *.example.com`), copy both PEM blocks.
+2. On the server:
+   ```bash
+   cd /opt/nexa && mkdir -p certs
+   nano certs/origin.pem      # paste the certificate
+   nano certs/origin.key      # paste the private key
+   chmod 600 certs/origin.key
+   printf 'TLS_CERT=/certs/origin.pem\nTLS_KEY=/certs/origin.key\n' >> .env
+   git pull && docker compose up -d --build web
+   ```
+3. Cloudflare: record **Proxied**, SSL mode **Full (strict)**, *Always Use HTTPS* on.
+
+*Quick — terminate TLS at Cloudflare (no certificate at all):*
+
+```bash
+cd /opt/nexa
+sed -i 's|^DOMAIN=.*|DOMAIN=http://example.com|' .env
+docker compose up -d --force-recreate web
+```
+with Cloudflare proxy on and SSL mode **Flexible** (origin stays plain HTTP).
+
+*Another ACME directory that your network may allow:*
+
+```bash
+curl -fsSL .../install.sh | sudo bash -s -- --domain example.com \
+  --acme-ca https://acme-staging-v02.api.letsencrypt.org/directory
+```
 
 **Certificate never issues** — the domain must resolve to this server and ports 80/443 must be reachable
 from the internet; with Cloudflare, start with the record set to *DNS only*.
