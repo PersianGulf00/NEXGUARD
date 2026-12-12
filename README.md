@@ -1,76 +1,122 @@
-# NEXGUARD
+# NEXA · Config Intelligence
 
-**Network control plane for secure proxy delivery** — panel, dashboard and CLI in one service.
+A self-hosted quality-analysis platform for proxy configurations. Paste share links (or a whole
+subscription URL) and NEXA brings up a **real tunnel** for each one, measures it end to end, and
+returns a ranked, scored report.
 
-The application lives in [`panel-main/`](./panel-main). Brand tokens, assets and rebrand notes:
-[`panel-main/BRAND.md`](./panel-main/BRAND.md).
+No guessing, no "ping only": every number is measured through the actual protocol stack
+(sing-box), from the server that runs the panel.
 
-## One-command install (Ubuntu/Debian, Rocky/Alma, root)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh | sudo bash
+```
+paste links  →  parse  →  sing-box tunnel per config  →  measure  →  score S…D  →  ranked report
 ```
 
-The installer installs Docker when needed, fetches the source, compiles the dashboard inside the
-image, generates `.env`, starts the panel, waits for `/health`, **creates the owner account and
-verifies the login**. Nothing is left for you to do — the panel URL and the credentials are printed
-at the end and saved to `/root/nexguard-credentials.txt`.
+## What is measured
 
-Common flags (pass after `bash -s --` when piping):
-
-```bash
-# custom port + domain (enables HTTPS-aware cookies/passkeys)
-curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
-  | sudo bash -s -- --port 8080 --domain panel.example.com
-
-# choose the owner credentials yourself
-curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
-  | sudo bash -s -- --user admin --password 'My-Str0ng-Pass'
-
-# custom install directory
-curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
-  | sudo bash -s -- --dir /opt/nexguard
-
-# uninstall (stops containers, removes the install directory)
-curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/panel-main/install.sh \
-  | sudo bash -s -- --uninstall
-```
-
-From a checkout instead of a pipe:
-
-```bash
-git clone https://github.com/PersianGulf00/NEXGUARD.git
-sudo bash NEXGUARD/panel-main/install.sh --port 8000
-```
-
-## After install
-
-| What | Where |
+| Metric | How |
 | --- | --- |
-| Dashboard | `http://<server>:8000/dashboard/` |
-| API docs | `http://<server>:8000/docs` |
-| Data | `/var/lib/nexguard` |
-| Owner login | printed by the installer and saved to `/root/nexguard-credentials.txt` |
-| Setup key (fallback) | `docker compose exec nexguard nexguard-cli generate-temp-key` |
+| Tunnel latency | 3 HTTPS round-trips through the live proxy (`/cdn-cgi` probe) |
+| Jitter / packet loss | standard deviation and failure ratio of those round-trips |
+| Download throughput | real transfer from `speed.cloudflare.com` through the tunnel (1–50 MB, configurable) |
+| TTFB | time to first byte inside the tunnel |
+| TLS | handshake time, version, cipher, ALPN, issuer, certificate expiry in days |
+| Reality / uTLS | fingerprint and public-key requirements are carried into the tunnel |
+| CDN | Cloudflare range + ASN detection for the entry point |
+| Exit location | `cdn-cgi/trace` through the tunnel → exit IP, country, colo, WARP |
+| Entry server | IP, ASN, ISP, geo of the resolved endpoint, direct TCP RTT |
+| DNS | resolution time and addresses for the SNI/host |
 
-Open the dashboard and sign in with the printed owner credentials, then change the password in
-**Settings → Account**. If you ever forget it, reset it from the host:
+The final **score (0–100)** mixes latency (32%), throughput (26%), stability (18%), TLS health (14%)
+and exit reachability (10%); grades run **S / A / B / C / D**.
+
+Supported schemes: `vmess://`, `vless://` (incl. Reality, uTLS), `trojan://`, `ss://`
+(incl. `v2ray-plugin`, `obfs-local`), `hysteria2://`, `hy2://`, `tuic://`.
+Subscriptions are accepted as base64 blobs, plain newline lists, or JSON (`outbounds`/`configs`).
+
+## Install (one command, domain + free HTTPS)
+
+Point an `A` record (and `AAAA` if you use IPv6) at the server, then:
 
 ```bash
-cd /opt/nexguard && docker compose exec nexguard nexguard-cli create-owner \
-  --username admin --password 'New-Str0ng-Pass' --reset-password
+curl -fsSL https://raw.githubusercontent.com/PersianGulf00/NEXGUARD/main/install.sh \
+  | sudo bash -s -- --domain analyze.example.com --email you@example.com
 ```
 
-## Manual run (development)
+The installer installs Docker, clones the repo into `/opt/nexa`, builds the API image (with the
+sing-box engine) and the edge image, starts both behind Caddy, then waits for a valid certificate on
+`https://<domain>` and prints the URL. Ports 80/443 are opened automatically when `ufw` / `firewalld`
+are active.
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--domain HOST` | public host name (required, no protocol) |
+| `--email ADDRESS` | Let's Encrypt contact (recommended) |
+| `--dir PATH` | install directory (default `/opt/nexa`) |
+| `--ref REF` | branch or tag to install (default `main`) |
+| `--no-https` | serve plain HTTP on port 80 (no certificate) |
+| `--uninstall` | stop and remove everything, including certificates |
+| `--help` | full usage |
+
+Update later with:
 
 ```bash
-cd panel-main
-uv sync                       # Python dependencies
-bun install --cwd dashboard   # dashboard dependencies
-uv run main.py                # panel + dashboard on :8000
+cd /opt/nexa && git pull && docker compose up -d --build
+```
+
+## Local development
+
+```bash
+# API  (needs sing-box on PATH: https://sing-box.sagernet.org/installation/)
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+SINGBOX_BIN="$(command -v sing-box)" uvicorn app.main:app --reload --port 8000
+
+# Web
+cd frontend
+npm install
+npm run dev          # http://localhost:5173  (/api proxied to :8000)
+```
+
+`npm run build` produces a static bundle in `frontend/dist`; the container copies it into Caddy.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | version + engine status |
+| `POST` | `/api/analyze` | `{ input, subscription_url, speed_test, size_mb, samples }` → `{ job_id }` |
+| `GET` | `/api/jobs/{id}` | full report (progress, per-config results, ranking) |
+| `GET` | `/api/jobs/{id}/wait` | same payload, long-polled until the job finishes |
+| `GET` | `/api/docs` | interactive OpenAPI docs |
+
+```bash
+curl -s https://analyze.example.com/api/analyze \
+  -H 'content-type: application/json' \
+  -d '{"input":"vless://uuid@host:443?security=tls&sni=example.com#node","speed_test":true,"size_mb":10}'
+```
+
+Jobs are held in memory for 45 minutes; up to 20 configs per analysis, 3 tested in parallel.
+
+## Notes on safety
+
+- Subscription URLs are fetched server-side with a private-address guard (no SSRF into the host).
+- Everything runs in containers; the API container has no published ports (only Caddy is exposed).
+- Rate limit: 12 analyses per IP per 10 minutes.
+- The tester opens outbound connections by design — that is what "testing a config" means. Do not
+  run it on a host where egress is restricted.
+
+## Layout
+
+```
+backend/    FastAPI service, parser, sing-box supervisor, measurements, scoring
+frontend/   React + TypeScript + Tailwind dashboard (custom icon set, RTL Persian UI)
+deploy/     Caddyfile + edge Dockerfile (dashboard build → Caddy)
+install.sh  zero-touch installer with automatic HTTPS
 ```
 
 ## License
 
-AGPL-3.0 — see [`panel-main/LICENSE`](./panel-main/LICENSE). Copyright notices of the upstream
-authors are kept intact.
+MIT — see [LICENSE](./LICENSE).
