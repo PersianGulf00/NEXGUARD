@@ -55,6 +55,9 @@ are active.
 | `--email ADDRESS` | Let's Encrypt contact (recommended) |
 | `--dir PATH` | install directory (default `/opt/nexa`) |
 | `--ref REF` | branch or tag to install (default `main`) |
+| `--http-port P` | host port mapped to HTTP (default 80) |
+| `--https-port P` | host port mapped to HTTPS (default 443) |
+| `--stop-conflicts` | stop nginx/apache2/httpd/caddy and containers that hold those ports |
 | `--no-https` | serve plain HTTP on port 80 (no certificate) |
 | `--uninstall` | stop and remove everything, including certificates |
 | `--help` | full usage |
@@ -64,6 +67,34 @@ Update later with:
 ```bash
 cd /opt/nexa && git pull && docker compose up -d --build
 ```
+
+## Troubleshooting
+
+**`failed to bind host port 0.0.0.0:80/tcp: address already in use`** — another web server owns port 80.
+
+```bash
+sudo ss -ltnp '( sport = :80 )'      # who holds the port
+sudo bash install.sh --domain <your-domain> --stop-conflicts   # let the installer free it
+```
+
+or free it by hand, then simply start the stack again (images are already built):
+
+```bash
+sudo systemctl disable --now nginx        # or apache2 / httpd / caddy
+cd /opt/nexa && docker compose up -d
+```
+
+Prefer keeping your existing web server? Run NEXA on a private port behind it:
+
+```bash
+curl -fsSL .../install.sh | sudo bash -s -- --domain <your-domain> --no-https --http-port 8080
+# then in your own server block:  proxy_pass http://127.0.0.1:8080;
+```
+
+**`could not start the stack`** — inspect the logs: `cd /opt/nexa && docker compose logs -n 80`.
+
+**Certificate never issues** — the domain must resolve to this server and ports 80/443 must be reachable
+from the internet; with Cloudflare, start with the record set to *DNS only*.
 
 ## Local development
 
